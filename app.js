@@ -1,6 +1,8 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
+  const MAX_FILES = 50;
+  const TYPES = /\.(gif|jpe?g|png|webp)$/i;
   let items = []; // { file, url, result, error, progress, level, els }
   let working = false;
 
@@ -25,10 +27,15 @@
   }
 
   function add(files) {
-    const gifs = [], rejected = [];
-    for (const file of files) (file.type === 'image/gif' || /\.gif$/i.test(file.name) ? gifs : rejected).push(file);
-    $('notice').textContent = rejected.length ? `Skipped ${rejected.map((f) => f.name).join(', ')}: only GIF files can be compressed here.` : '';
-    for (const file of gifs) {
+    const images = [], rejected = [];
+    for (const file of files) (/^image\/(gif|jpeg|png|webp)$/.test(file.type) || TYPES.test(file.name) ? images : rejected).push(file);
+    const room = Math.max(0, MAX_FILES - items.length);
+    const extra = images.splice(room);
+    const notes = [];
+    if (rejected.length) notes.push(`Skipped ${rejected.map((f) => f.name).join(', ')}: only GIF, JPG, PNG and WebP files can be compressed.`);
+    if (extra.length) notes.push(`The limit is ${MAX_FILES} files, so ${extra.length} ${extra.length === 1 ? 'file was' : 'files were'} not added.`);
+    $('notice').textContent = notes.join(' ');
+    for (const file of images) {
       const item = { file, url: URL.createObjectURL(file) };
       const row = make('li');
       const img = make('img');
@@ -43,7 +50,7 @@
       const actions = make('div', 'item-actions');
       const get = make('button', 'primary', 'Download');
       get.type = 'button';
-      get.onclick = () => save(new Blob([item.result], { type: 'image/gif' }), outputName(item));
+      get.onclick = () => save(new Blob([item.result], { type: item.type }), outputName(item));
       const remove = make('button', 'ghost', 'Remove');
       remove.type = 'button';
       remove.setAttribute('aria-label', `Remove ${file.name}`);
@@ -51,6 +58,7 @@
         items = items.filter((i) => i !== item);
         URL.revokeObjectURL(item.url);
         row.remove();
+        $('notice').textContent = '';
         refresh();
       };
       actions.append(get, remove);
@@ -90,12 +98,14 @@
     const pending = items.length - ready - failed;
     $('summary').textContent = pending
       ? `Compressing ${ready + failed + 1} of ${items.length}…`
-      : ready ? `${ready} ${ready === 1 ? 'file' : 'files'}: ${size(before)} → ${size(after)} (${Math.round((1 - after / before) * 100)}% smaller)` : '';
+      : ready ? `${ready} of ${MAX_FILES} ${ready === 1 ? 'file' : 'files'}: ${size(before)} → ${size(after)} (${Math.round((1 - after / before) * 100)}% smaller)` : '';
     $('all').disabled = pending > 0 || !ready;
     $('all').textContent = ready > 1 ? 'Download all (ZIP)' : 'Download all';
   }
 
   /* ---------- compression queue ---------- */
+
+  const cancelled = Symbol('cancelled');
 
   async function work() {
     if (working) return;
@@ -108,25 +118,34 @@
       refresh();
       try {
         const bytes = new Uint8Array(await item.file.arrayBuffer());
-        const job = window.Gif.compress(bytes, chosen);
-        let step, painted = performance.now();
-        while (!(step = job.next()).done) {
-          if (performance.now() - painted > 60) {
-            item.progress = step.value;
-            refresh();
-            await pause();
-            painted = performance.now();
-            // Stop early if the file was removed or the level changed.
-            if (!items.includes(item) || level() !== chosen) break;
-          }
+        item.type = window.Still.detect(bytes);
+        if (!item.type) throw new Error('Not a GIF, JPG, PNG or WebP image.');
+        let painted = performance.now();
+        // Repaints now and then, and stops if the file was removed or the level changed.
+        const step = async (progress) => {
+          if (performance.now() - painted < 60) return;
+          item.progress = progress;
+          refresh();
+          await pause();
+          painted = performance.now();
+          if (!items.includes(item) || level() !== chosen) throw cancelled;
+        };
+        let output;
+        if (item.type === 'image/gif') {
+          const job = window.Gif.compress(bytes, chosen);
+          let next;
+          while (!(next = job.next()).done) await step(next.value);
+          output = next.value;
+        } else {
+          output = await window.Still.compress(bytes, item.type, chosen, step);
         }
-        if (step.done) {
-          item.result = step.value.length < bytes.length ? step.value : bytes;
+        item.result = output.length < bytes.length ? output : bytes;
+        item.level = chosen;
+      } catch (err) {
+        if (err !== cancelled) {
+          item.error = err instanceof RangeError ? 'This image is too large to compress in the browser.' : err.message || 'Could not compress this file.';
           item.level = chosen;
         }
-      } catch (err) {
-        item.error = err instanceof RangeError ? 'This GIF is too large to compress in the browser.' : err.message || 'Could not compress this file.';
-        item.level = chosen;
       }
       item.progress = 0;
       refresh();
@@ -139,7 +158,8 @@
   /* ---------- downloads ---------- */
 
   function outputName(item) {
-    return `${item.file.name.replace(/\.gif$/i, '') || 'image'}-compressed.gif`;
+    const kind = item.type.split('/')[1].replace('jpeg', 'jpg');
+    return `${item.file.name.replace(TYPES, '') || 'image'}-compressed.${kind}`;
   }
 
   function save(blob, name) {
@@ -154,16 +174,16 @@
 
   $('all').onclick = () => {
     const ready = items.filter((i) => isDone(i) && i.result);
-    if (ready.length === 1) { save(new Blob([ready[0].result], { type: 'image/gif' }), outputName(ready[0])); return; }
+    if (ready.length === 1) { save(new Blob([ready[0].result], { type: ready[0].type }), outputName(ready[0])); return; }
     const used = new Set();
     const files = ready.map((item) => {
       const wanted = outputName(item);
       let name = wanted;
-      for (let n = 2; used.has(name.toLowerCase()); n++) name = wanted.replace(/\.gif$/, `-${n}.gif`);
+      for (let n = 2; used.has(name.toLowerCase()); n++) name = wanted.replace(/(\.[a-z]+)$/, `-${n}$1`);
       used.add(name.toLowerCase());
       return { name, data: item.result };
     });
-    save(window.makeZip(files), 'compressed-gifs.zip');
+    save(window.makeZip(files), 'compressed-images.zip');
   };
 
   $('clear').onclick = () => {

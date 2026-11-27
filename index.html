@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>compressgif – Compress GIF Images</title>
-<meta name="description" content="Reduce the file size of many animated and still GIF images at once. Runs entirely in your browser.">
+<title>compressgif – Compress GIF, JPG, PNG and WebP Images</title>
+<meta name="description" content="Reduce the file size of up to 50 GIF, JPG, PNG and WebP images at once. Runs entirely in your browser.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=1">
+<link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
 <main>
   <header>
     <h1><a href="./">compress<span>gif</span></a></h1>
-    <p class="tagline">Shrink many animated and still GIFs at once. Free and private.</p>
+    <p class="tagline">Shrink GIF, JPG, PNG and WebP images, up to 50 at once. Free and private.</p>
   </header>
 
-  <section class="tool" aria-label="GIF compressor">
+  <section class="tool" aria-label="Image compressor">
     <fieldset class="levels">
       <legend>Compression level</legend>
       <label><input type="radio" name="level" value="light"><span><b>Light</b>Best quality</span></label>
@@ -24,10 +24,10 @@
     </fieldset>
 
     <label class="drop">
-      <input id="file" type="file" accept="image/gif,.gif" multiple>
-      <strong>Drop GIF images here</strong>
-      <span class="primary">Choose GIFs</span>
-      <small>or paste with Ctrl+V</small>
+      <input id="file" type="file" accept="image/gif,image/jpeg,image/png,image/webp,.gif,.jpg,.jpeg,.png,.webp" multiple>
+      <strong>Drop images here</strong>
+      <span class="primary">Choose images</span>
+      <small>or paste with Ctrl+V · GIF, JPG, PNG, WebP · up to 50 files</small>
     </label>
     <p id="notice" class="status" role="alert"></p>
 
@@ -45,9 +45,9 @@
   <section class="notes">
     <h2>How it works</h2>
     <ul>
-      <li><strong>Add GIFs</strong> by dropping, choosing or pasting them. You can add many at once.</li>
-      <li><strong>Pick a level</strong>. Stronger levels use fewer colours and allow more visible grain.</li>
-      <li><strong>Download</strong> files one by one, or all together in a ZIP. Animation timing and size in pixels stay the same.</li>
+      <li><strong>Add images</strong> by dropping, choosing or pasting them, up to 50 at a time. Animated GIFs stay animated.</li>
+      <li><strong>Pick a level</strong>. Stronger levels make smaller files with more visible quality loss.</li>
+      <li><strong>Download</strong> files one by one, or all together in a ZIP. Each file keeps its format and its size in pixels. Re-saved JPG, PNG and WebP files drop extra data such as camera details.</li>
       <li>A file that cannot be made smaller is returned unchanged.</li>
       <li>Everything runs in your browser. Your images are never uploaded.</li>
     </ul>
@@ -60,6 +60,7 @@
 
 <script src="zip.js?v=1"></script>
 <script src="gif.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="images.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
